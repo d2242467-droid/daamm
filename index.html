@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minecraft Doom: BOSS UPDATE - Vibe Coding</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background-color: #111; color: white; font-family: monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+        canvas { border: 4px solid #555; background: #000; box-shadow: 0 0 30px rgba(255, 0, 100, 0.4); cursor: crosshair; }
+        #ui { margin-top: 10px; font-size: 18px; text-shadow: 2px 2px black; color: #ff3333; font-weight: bold; letter-spacing: 2px; text-align: center; width: 800px; display: flex; justify-content: space-between; }
+        #boss-ui { color: #1100ff; font-size: 22px; text-align: center; width: 800px; margin-bottom: 5px; font-weight: bold; display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="boss-ui">⚠ WARNING: BOSS ALIVE (HP: <span id="boss-hp">30</span>/30) ⚠</div>
+    <canvas id="gameCanvas" width="800" height="500"></canvas>
+    <div id="ui">
+        <div>HEALTH: <span id="health-val">100</span>%</div>
+        <div>WEAPON: <span id="weapon-name" style="color: #fff;">SHOTGUN [1]</span></div>
+        <div>AMMO: <span id="ammo-val">100</span> <span id="reload-msg" style="color: yellow;"></span></div>
+        <div>SCORE: <span id="score-val">0</span></div>
+    </div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const ammoUi = document.getElementById("ammo-val");
+const healthUi = document.getElementById("health-val");
+const scoreUi = document.getElementById("score-val");
+const weaponUi = document.getElementById("weapon-name");
+const bossUi = document.getElementById("boss-ui");
+const bossHpUi = document.getElementById("boss-hp");
+const reloadUi = document.getElementById("reload-msg");
+
+// 1. Огромная карта 32x32
+const mapSize = 32;
+const map = [
+    1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+    1,0,0,0,0,0,2,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,2,2,0,0,2,0,2,2,2,2,0,2,0,1,0,6,6,6,6,6,0,0,0,0,0,0,0,0,0,1,
+    1,0,2,0,0,0,0,0,0,0,0,2,0,2,0,1,0,6,0,0,0,6,0,0,0,0,0,0,0,0,0,1,
+    1,0,2,0,2,2,2,2,2,0,0,2,0,2,0,1,0,6,0,0,0,6,0,0,0,0,0,0,0,0,0,1,
+    1,0,0,0,2,0,0,0,2,0,0,0,0,2,0,1,0,6,6,6,6,6,0,0,0,0,0,0,0,0,0,1,
+    1,0,2,0,2,0,0,0,2,0,2,2,2,2,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,2,0,2,2,0,2,2,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,2,0,0,0,0,0,0,0,2,2,2,0,0,1,0,6,6,6,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,2,2,2,2,2,2,2,0,2,0,2,2,0,1,0,6,0,6,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,0,0,0,0,0,0,2,0,2,0,2,2,0,1,0,6,6,6,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,2,2,2,0,2,0,2,0,2,0,0,2,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,2,0,0,0,2,0,0,0,2,2,0,2,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,2,0,2,2,2,2,2,2,2,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,3,3,3,0,1,0,4,4,4,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,3,0,1,0,4,0,4,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,3,3,3,0,1,0,4,4,4,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,1,1,1,1,1,0,1,1,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,5,5,5,0,1,0,2,2,2,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,5,0,5,0,0,0,2,0,2,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,5,5,5,0,1,0,2,2,2,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,
+    1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+    1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+];
+
+// Игрок
+let playerX = 3.5;
+let playerY = 3.5;
+let playerAngle = 0.0;
+let playerPitch = 0.0; // Вертикальный наклон (вверх/вниз, радианы)
+let health = 100;
+let score = 0;
+// Вертикальная позиция для прыжка
+let playerZ = 0;
+let playerVelZ = 0;
+let isOnGround = true;
+const GRAVITY = 20.0;
+const JUMP_VELOCITY = 8.0;
+
+const FOV = Math.PI / 3;
+const HALF_FOV = FOV / 2;
+const numRays = canvas.width;
+const renderDistance = 64; 
+const WEAPON_HIT_RANGE = 64;
+const depthBuffer = new Array(numRays);
+
+// Оружие и инвентарь
+let currentWeapon = 'shotgun'; // 'shotgun', 'rifle' или 'rocket'
+let ammo = 100; // общий пул патронов для дробовика/винтовки
+let rifleClip = 30; // Обойма винтовки
+let isShooting = false;
+let shootTimer = 0;
+let walkCycle = 0;
+let isMoving = false;
+
+// Таймеры для винтовки
+let rifleFireRateTimer = 0;
+let isReloading = false;
+let reloadTimer = 0;
+
+// Ракетное оружие (один снаряд, 3с перезарядка)
+let rocketLoaded = true;
+let rocketReloadTimer = 0;
+const rocketReloadDuration = 3.0;
+
+// Таймеры спавна врагов
+let regularSpawnTimer = 0;
+let bossSpawnTimer = 0;
+let hasBoss = false;
+
+// Урон (в новых единицах по просьбе)
+const SHOTGUN_DAMAGE = 20;
+const RIFLE_DAMAGE = 10;
+const ROCKET_DAMAGE = 100;
+
+// Враги на карте
+let enemies = [];
+
+// Индикаторы урона (красные полоски вокруг прицела)
+let damageIndicators = [];  // [{angle, time, maxTime}, ...]
+
+function addDamageIndicator(sourceAngle) {
+    damageIndicators.push({
+        angle: sourceAngle,
+        time: 0,
+        maxTime: 0.5  // показывать 0.5 сек
+    });
+}
+
+function spawnEnemy(isBoss = false) {
+    let spawned = false;
+    let attempts = 0;
+    while (!spawned && attempts < 100) {
+        attempts++;
+        let rx = Math.floor(Math.random() * mapSize);
+        let ry = Math.floor(Math.random() * mapSize);
+        
+        // Враги спавнятся на пустых клетках (0), не на платформах (6)
+        if (map[ry * mapSize + rx] === 0 && Math.hypot(rx - playerX, ry - playerY) > 5) {
+            if (isBoss) {
+                enemies.push({
+                    x: rx + 0.5, y: ry + 0.5,
+                    type: 'boss', health: 1000, maxHealth: 1000, speed: 2.0, size: 1.2
+                });
+                hasBoss = true;
+                bossUi.style.display = "block";
+                bossHpUi.innerText = 1000;
+            } else {
+                let type = Math.random() > 0.5 ? 'creeper' : 'skeleton';
+                if (type === 'creeper') {
+                    enemies.push({ x: rx + 0.5, y: ry + 0.5, type: type, health: 50, maxHealth: 50, speed: 1.5, size: 0.4 });
+                } else {
+                    enemies.push({ x: rx + 0.5, y: ry + 0.5, type: type, health: 30, maxHealth: 30, speed: 1.1, size: 0.4 });
+                }
+            }
+            spawned = true;
+        }
+    }
+}
+
+// Стартовые враги
+for(let i=0; i<6; i++) spawnEnemy(false);
+
+// Управление клавиатурой
+const keys = {};
+window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'Digit1') { currentWeapon = 'shotgun'; weaponUi.innerText = "SHOTGUN [1]"; reloadUi.innerText = ""; }
+    if (e.code === 'Digit2') { currentWeapon = 'rifle'; weaponUi.innerText = `RIFLE [2] (${rifleClip}/30)`; }
+    if (e.code === 'Digit3') { currentWeapon = 'rocket'; weaponUi.innerText = `ROCKET [3] ${rocketLoaded ? '(READY)' : '(RELOADING)'}`; }
+    // Прыжок по пробелу (одиночный толчок)
+    if (e.code === 'Space') {
+        if (isOnGround) {
+            playerVelZ = JUMP_VELOCITY;
+            isOnGround = false;
+        }
+        // Не держим Space в keys чтобы он не использовался для стрельбы
+        keys[e.code] = false;
+        e.preventDefault && e.preventDefault();
+    }
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+// Клик / зажатие мыши
+let isMouseDown = false;
+let isMouseLocked = false;
+
+canvas.addEventListener('mousedown', () => {
+    isMouseDown = true;
+    // Запрос Pointer Lock
+    canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+    canvas.requestPointerLock();
+});
+window.addEventListener('mouseup', () => isMouseDown = false);
+
+// Pointer Lock изменение
+document.addEventListener('pointerlockchange', () => {
+    isMouseLocked = (document.pointerLockElement === canvas || document.mozPointerLockElement === canvas);
+});
+
+// Управление камерою мышкою
+canvas.addEventListener('mousemove', (e) => {
+    if (isMouseLocked) {
+        let deltaX = e.movementX || e.mozMovementX || 0;
+        let deltaY = e.movementY || e.mozMovementY || 0;
+        
+        // Горизонтальный поворот (по оси Y для FPS)
+        playerAngle += deltaX * 0.003;
+        
+        // Вертикальный наклон (pitch) - вверх/вниз (МиНУС для правильного управления)
+        playerPitch -= deltaY * 0.003;
+        // Ограничиваем угол по вертикали (±60 градусов)
+        playerPitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, playerPitch));
+    }
+});
+
+function executeShot() {
+    if (health <= 0) return;
+
+    if (currentWeapon === 'shotgun') {
+        if (!isShooting && ammo > 0) {
+            isShooting = true;
+            shootTimer = 0;
+            ammo--;
+            ammoUi.innerText = ammo;
+            checkHit(0.18, SHOTGUN_DAMAGE);
+        }
+    } else if (currentWeapon === 'rifle') {
+        if (!isReloading && rifleClip > 0 && ammo > 0 && rifleFireRateTimer <= 0) {
+            isShooting = true;
+            shootTimer = 0;
+            rifleClip--;
+            ammo--;
+            ammoUi.innerText = ammo;
+            weaponUi.innerText = `RIFLE [2] (${rifleClip}/30)`;
+            rifleFireRateTimer = 0.12; // Задержка между выстрелами винтовки (быстро)
+            checkHit(0.08, RIFLE_DAMAGE);
+
+            if (rifleClip <= 0 && ammo > 0) {
+                startRifleReload();
+            }
+        }
+    } else if (currentWeapon === 'rocket') {
+        if (rocketLoaded) {
+            isShooting = true;
+            shootTimer = 0;
+            rocketLoaded = false;
+            rocketReloadTimer = rocketReloadDuration;
+            reloadUi.innerText = "(ROCKET RELOADING...)";
+            checkHit(0.06, ROCKET_DAMAGE);
+            if (currentWeapon === 'rocket') weaponUi.innerText = `ROCKET [3] (RELOADING)`;
+        }
+    }
+}
+
+function startRifleReload() {
+    isReloading = true;
+    reloadTimer = 2.0; // 2 секунды перезарядки
+    reloadUi.innerText = "(RELOADING...)";
+}
+
+function checkHit(fovSpread, damage) {
+    // Стрельба всегда в центр экрана (где находится прицел)
+    const rayAngle = playerAngle;
+    const rayPitch = playerPitch;
+    
+    let hitTarget = null;
+    let minEnemyDist = Infinity;
+
+    function hasLineOfSight(enemy) {
+        const dx = enemy.x - playerX;
+        const dy = enemy.y - playerY;
+        const dist = Math.hypot(dx, dy);
+        const steps = Math.max(8, Math.floor(dist / 0.05));
+        const stepX = dx / steps;
+        const stepY = dy / steps;
+        let cx = playerX;
+        let cy = playerY;
+        for (let i = 0; i < steps; i++) {
+            cx += stepX;
+            cy += stepY;
+            const cellX = Math.floor(cx);
+            const cellY = Math.floor(cy);
+            if (cellX < 0 || cellX >= mapSize || cellY < 0 || cellY >= mapSize) return false;
+            if (map[cellY * mapSize + cellX] > 0) {
+                const wallDist = Math.hypot(cx - playerX, cy - playerY);
+                if (wallDist + 0.15 < dist) return false;
+            }
+        }
+        return true;
+    }
+
+    // Проверяем попадание в окружности вокруг центра прицела
+    enemies.forEach(enemy => {
+        const enemyAngle = Math.atan2(enemy.y - playerY, enemy.x - playerX);
+        const angleDiff = Math.abs(enemyAngle - rayAngle);
+        
+        // Используем fovSpread как радиус для попадания
+        if (angleDiff < fovSpread || angleDiff > Math.PI - fovSpread) {
+            let dist = Math.hypot(enemy.x - playerX, enemy.y - playerY);
+            if (dist < minEnemyDist && dist <= WEAPON_HIT_RANGE && hasLineOfSight(enemy)) {
+                minEnemyDist = dist;
+                hitTarget = enemy;
+            }
+        }
+    });
+
+    if (hitTarget) {
+        hitTarget.health -= damage;
+        if (hitTarget.type === 'boss') {
+            bossHpUi.innerText = Math.max(0, hitTarget.health);
+        }
+        hitTarget.x -= Math.cos(playerAngle) * 0.15;
+        hitTarget.y -= Math.sin(playerAngle) * 0.15;
+    }
+}
+
+function update(dt) {
+    if (health <= 0) return;
+
+    // Считывание непрерывной стрельбы (только мышь или зажатая ЛКМ)
+    if (isMouseDown) {
+        executeShot();
+    }
+
+    // Обновление вертикальной физики (прыжок)
+    if (!isOnGround) {
+        playerVelZ -= GRAVITY * dt;
+        playerZ += playerVelZ * dt;
+        
+        // Приземление на платформы второго этажа (высота ~1.0)
+        const cellX = Math.floor(playerX);
+        const cellY = Math.floor(playerY);
+        const cellValue = map[cellY * mapSize + cellX];
+        const platformHeight = (cellValue === 6) ? 1.0 : 0;
+        
+        if (playerZ <= platformHeight) {
+            playerZ = platformHeight;
+            playerVelZ = 0;
+            isOnGround = true;
+        }
+    }
+
+    const moveSpeed = 4.0 * dt;
+    const rotSpeed = 2.4 * dt;
+
+    if (keys['ArrowLeft'])  playerAngle -= rotSpeed;
+    if (keys['ArrowRight']) playerAngle += rotSpeed;
+
+    let newX = playerX;
+    let newY = playerY;
+    isMoving = false;
+
+    // Движение вперёд/назад
+    if (keys['KeyW'] || keys['ArrowUp']) { newX += Math.cos(playerAngle) * moveSpeed; newY += Math.sin(playerAngle) * moveSpeed; isMoving = true; }
+    if (keys['KeyS'] || keys['ArrowDown']) { newX -= Math.cos(playerAngle) * moveSpeed; newY -= Math.sin(playerAngle) * moveSpeed; isMoving = true; }
+    
+    // Боковое движение (strafe) - влево и вправо без поворота камеры
+    if (keys['KeyA']) { newX += Math.cos(playerAngle - Math.PI / 2) * moveSpeed; newY += Math.sin(playerAngle - Math.PI / 2) * moveSpeed; isMoving = true; }
+    if (keys['KeyD']) { newX += Math.cos(playerAngle + Math.PI / 2) * moveSpeed; newY += Math.sin(playerAngle + Math.PI / 2) * moveSpeed; isMoving = true; }
+
+    // Коллизия: можешь проходить сквозь платформы 6 если ты в воздухе выше них
+    let canPassPlatforms = playerZ > 1.5;  // Платформы на высоте ~1.0
+    let checkCellX = Math.floor(newX);
+    let checkCellY = Math.floor(playerY);
+    let cellValue = map[checkCellY * mapSize + checkCellX];
+    if (cellValue === 0 || (cellValue === 6 && canPassPlatforms)) {
+        playerX = newX;
+    }
+    
+    checkCellX = Math.floor(playerX);
+    checkCellY = Math.floor(newY);
+    cellValue = map[checkCellY * mapSize + checkCellX];
+    if (cellValue === 0 || (cellValue === 6 && canPassPlatforms)) {
+        playerY = newY;
+    }
+
+    // Логика оружия
+    if (rifleFireRateTimer > 0) rifleFireRateTimer -= dt;
+    
+    if (isShooting) {
+        shootTimer += dt * 15;
+        if (shootTimer > 4) isShooting = false;
+    }
+    walkCycle += isMoving ? dt * 12 : 0;
+
+    if (isReloading) {
+        reloadTimer -= dt;
+        if (reloadTimer <= 0) {
+            isReloading = false;
+            let toLoad = Math.min(30, ammo);
+            rifleClip = toLoad;
+            reloadUi.innerText = "";
+            if (currentWeapon === 'rifle') weaponUi.innerText = `RIFLE [2] (${rifleClip}/30)`;
+        }
+    }
+
+    // Ракетная перезарядка
+    if (!rocketLoaded) {
+        rocketReloadTimer -= dt;
+        if (rocketReloadTimer <= 0) {
+            rocketLoaded = true;
+            reloadUi.innerText = "";
+            if (currentWeapon === 'rocket') weaponUi.innerText = `ROCKET [3] (READY)`;
+        }
+    }
+
+    // Обновить индикаторы урона
+    damageIndicators = damageIndicators.filter(indicator => {
+        indicator.time += dt;
+        return indicator.time < indicator.maxTime;
+    });
+
+    // ТАЙМЕРЫ СПАВНА
+    regularSpawnTimer += dt;
+    if (regularSpawnTimer >= 30) {
+        spawnEnemy(false); spawnEnemy(false);
+        regularSpawnTimer = 0;
+        ammo = Math.min(200, ammo + 30);
+        ammoUi.innerText = ammo;
+    }
+
+    // Спавн БОССА каждые 3 минуты (180 секунд)
+    bossSpawnTimer += dt;
+    if (bossSpawnTimer >= 180) {
+        spawnEnemy(true);
+        bossSpawnTimer = 0;
+    }
+
+    // Движение врагов
+    enemies = enemies.filter(enemy => {
+        if (enemy.health <= 0) {
+            if (enemy.type === 'boss') {
+                score += 2000;
+                hasBoss = false;
+                bossUi.style.display = "none";
+            } else {
+                score += enemy.type === 'creeper' ? 100 : 200;
+            }
+            scoreUi.innerText = score;
+            return false;
+        }
+
+        let dx = playerX - enemy.x;
+        let dy = playerY - enemy.y;
+        let dist = Math.hypot(dx, dy);
+
+        if (dist < 20 && dist > 0.3) {
+            let moveX = enemy.x + (dx / dist) * enemy.speed * dt;
+            let moveY = enemy.y + (dy / dist) * enemy.speed * dt;
+            // Враги не могут подняться на платформы второго этажа
+            if (map[Math.floor(enemy.y) * mapSize + Math.floor(moveX)] !== 1 && map[Math.floor(enemy.y) * mapSize + Math.floor(moveX)] !== 6) enemy.x = moveX;
+            if (map[Math.floor(moveY) * mapSize + Math.floor(enemy.x)] !== 1 && map[Math.floor(moveY) * mapSize + Math.floor(enemy.x)] !== 6) enemy.y = moveY;
+        }
+
+        if (dist <= 0.6) {
+            if (enemy.type === 'creeper') {
+                health -= 45; enemy.health = 0; 
+            } else if (enemy.type === 'boss') {
+                health -= 40 * dt; // Босс наносит огромный урон в секунду
+            } else {
+                health -= 12 * dt; 
+            }
+            health = Math.max(0, Math.floor(health));
+            healthUi.innerText = health;
+            
+            // Добавить индикатор урона от этого врага
+            const enemyAngle = Math.atan2(enemy.y - playerY, enemy.x - playerX);
+            addDamageIndicator(enemyAngle);
+        }
+        return true;
+    });
+}
+
+function getWallColors(wallType, yPixel, wallHeight) {
+    let ratio = Math.floor((yPixel / wallHeight) * 8); 
+    let isEvenRow = ratio % 2 === 0;
+    switch(wallType) {
+        case 2: return isEvenRow ? ["#555555", "#444444"] : ["#b31a1a", "#801010"];
+        case 3: return isEvenRow ? ["#666666", "#555555"] : ["#1eb31a", "#116610"];
+        case 4: return isEvenRow ? ["#1eb31a", "#116610"] : ["#1a5cb3", "#103870"];
+        case 5: return isEvenRow ? ["#1a5cb3", "#103870"] : ["#b31a1a", "#801010"];
+        case 6: return isEvenRow ? ["#1a90ff", "#0f6fdd"] : ["#00bfff", "#0099cc"];
+        default: return isEvenRow ? ["#333333", "#222222"] : ["#777777", "#555555"];
+    }
+}
+
+function renderMinimap() {
+    const minimapX = canvas.width - 160;
+    const minimapY = 10;
+    const minimapSize = 150;
+    const cellSize = minimapSize / mapSize;
+    
+    // Фон мини-карты
+    ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
+    ctx.fillRect(minimapX, minimapY, minimapSize, minimapSize);
+    ctx.strokeStyle = "#00ff00";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(minimapX, minimapY, minimapSize, minimapSize);
+    
+    // Стены на мини-карте
+    for (let y = 0; y < mapSize; y++) {
+        for (let x = 0; x < mapSize; x++) {
+            const cellValue = map[y * mapSize + x];
+            if (cellValue > 0) {
+                if (cellValue === 6) {
+                    ctx.fillStyle = "#7cb9e8"; // Платформы второго этажа - голубые
+                } else {
+                    ctx.fillStyle = "#444444"; // Обычные стены - серые
+                }
+                ctx.fillRect(minimapX + x * cellSize, minimapY + y * cellSize, cellSize, cellSize);
+            }
+        }
+    }
+    
+    // Враги на мини-карте
+    enemies.forEach(enemy => {
+        let mmX = minimapX + (enemy.x / mapSize) * minimapSize;
+        let mmY = minimapY + (enemy.y / mapSize) * minimapSize;
+        
+        if (enemy.type === 'boss') {
+            ctx.fillStyle = "#ff00ff";
+            ctx.fillRect(mmX - 4, mmY - 4, 8, 8);
+        } else if (enemy.type === 'creeper') {
+            ctx.fillStyle = "#00ff00";
+            ctx.fillRect(mmX - 3, mmY - 3, 6, 6);
+        } else {
+            ctx.fillStyle = "#ffff00";
+            ctx.fillRect(mmX - 3, mmY - 3, 6, 6);
+        }
+    });
+    
+    // Игрок на мини-карте
+    let playerMMX = minimapX + (playerX / mapSize) * minimapSize;
+    let playerMMY = minimapY + (playerY / mapSize) * minimapSize;
+    ctx.fillStyle = "#ff0000";
+    ctx.beginPath();
+    ctx.arc(playerMMX, playerMMY, 4, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Направление взгляда
+    let dirX = playerMMX + Math.cos(playerAngle) * 12;
+    let dirY = playerMMY + Math.sin(playerAngle) * 12;
+    ctx.strokeStyle = "#ff0000";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(playerMMX, playerMMY);
+    ctx.lineTo(dirX, dirY);
+    ctx.stroke();
+}
+
+function render() {
+    ctx.fillStyle = "#0c0512"; ctx.fillRect(0, 0, canvas.width, canvas.height / 2);
+    ctx.fillStyle = "#170f0d"; ctx.fillRect(0, canvas.height / 2, canvas.width, canvas.height / 2);
+
+    // РЕНДЕР СТЕН
+    const startAngle = playerAngle - HALF_FOV;
+    const rayStep = FOV / numRays;
+
+    for (let i = 0; i < numRays; i++) {
+        let angle = startAngle + i * rayStep;
+        let distance = 0; let hitWall = false; let wallType = 1;
+        let cos = Math.cos(angle); let sin = Math.sin(angle);
+
+        while (!hitWall && distance < renderDistance) {
+            distance += 0.03;
+            let checkX = Math.floor(playerX + cos * distance);
+            let checkY = Math.floor(playerY + sin * distance);
+            if (checkX < 0 || checkX >= mapSize || checkY < 0 || checkY >= mapSize) {
+                hitWall = true; distance = renderDistance; wallType = 1;
+            } else {
+                let cell = map[checkY * mapSize + checkX];
+                if (cell > 0) { 
+                    // Платформы (6) всегда видны как стены
+                    hitWall = true; 
+                    wallType = cell; 
+                }
+            }
+        }
+
+        let correctedDistance = distance * Math.cos(angle - playerAngle);
+        depthBuffer[i] = correctedDistance;
+
+        let wallHeight = Math.min(canvas.height, (canvas.height / correctedDistance));
+        let startY = (canvas.height / 2) - (wallHeight / 2);
+        // Смещение в зависимости от вертикального наклона камеры
+        startY += playerPitch * 200;
+        let segments = 8;
+        let shadow = Math.max(0.05, 1 - (correctedDistance / renderDistance));
+
+        for (let s = 0; s < segments; s++) {
+            let segStart = Math.max(0, startY + (wallHeight / segments) * s);
+            let segEnd = Math.min(canvas.height, startY + (wallHeight / segments) * (s + 1));
+            let colors = getWallColors(wallType, s * (wallHeight/segments), wallHeight);
+
+            ctx.save();
+            ctx.globalAlpha = 1.0;
+            ctx.strokeStyle = colors[0];
+            ctx.beginPath(); ctx.lineWidth = 1.2; ctx.moveTo(i, segStart); ctx.lineTo(i, segEnd); ctx.stroke();
+            
+            ctx.strokeStyle = "black"; ctx.globalAlpha = 1 - shadow;
+            ctx.beginPath(); ctx.moveTo(i, segStart); ctx.lineTo(i, segEnd); ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    // РЕНДЕР ВРАГОВ
+    enemies
+        .map(e => ({ ...e, dist: Math.hypot(e.x - playerX, e.y - playerY) }))
+        .sort((a, b) => b.dist - a.dist)
+        .forEach(enemy => {
+            const spriteAngle = Math.atan2(enemy.y - playerY, enemy.x - playerX) - playerAngle;
+            let ang = spriteAngle;
+            while (ang < -Math.PI) ang += Math.PI * 2;
+            while (ang > Math.PI) ang -= Math.PI * 2;
+
+            if (Math.abs(ang) >= HALF_FOV + 0.2) return;
+
+            const spriteScreenHeight = Math.min(canvas.height, (canvas.height / enemy.dist));
+            const screenX = Math.tan(ang) * (canvas.width / 2) + (canvas.width / 2);
+            let screenY = (canvas.height / 2) + (spriteScreenHeight / 2);
+            // Учитываем вертикальный наклон камеры при отрисовке врагов
+            screenY += playerPitch * 200;
+            const spriteWidth = spriteScreenHeight * enemy.size * 2;
+
+            ctx.save();
+            ctx.translate(screenX, screenY);
+
+            const centerRayIndex = Math.floor(screenX);
+            const isOnScreen = centerRayIndex >= 0 && centerRayIndex < canvas.width && enemy.dist > 0.1;
+
+            if (isOnScreen) {
+                const wallDist = depthBuffer[centerRayIndex];
+                if (wallDist !== undefined && enemy.dist >= wallDist * 1.05) {
+                    // за стеной — не рисуем
+                } else {
+                    // Рисование спрайта по типу
+                    if (enemy.type === 'boss') {
+                        ctx.fillStyle = "#ff0000"; // левая
+                        ctx.fillRect(-spriteWidth / 2, -spriteScreenHeight, spriteWidth / 2, spriteScreenHeight);
+                        ctx.fillStyle = "#0000ff"; // правая
+                        ctx.fillRect(0, -spriteScreenHeight, spriteWidth / 2, spriteScreenHeight);
+                        ctx.fillStyle = "#ffd700"; // корона
+                        ctx.fillRect(-spriteWidth / 2, -spriteScreenHeight - spriteScreenHeight / 6, spriteWidth, spriteScreenHeight / 6);
+                        ctx.fillStyle = "#ffff00"; // глаза
+                        ctx.fillRect(-spriteWidth / 3, -spriteScreenHeight + spriteScreenHeight / 4, spriteWidth / 4, spriteScreenHeight / 5);
+                        ctx.fillRect(spriteWidth / 12, -spriteScreenHeight + spriteScreenHeight / 4, spriteWidth / 4, spriteScreenHeight / 5);
+                    } else if (enemy.type === 'creeper') {
+                        ctx.fillStyle = "#111111";
+                        ctx.fillRect(-spriteWidth / 2, -spriteScreenHeight, spriteWidth, spriteScreenHeight);
+                        ctx.fillStyle = "#ff2222";
+                        ctx.fillRect(-spriteWidth / 4, -spriteScreenHeight + spriteScreenHeight / 5, spriteWidth / 5, spriteScreenHeight / 5);
+                        ctx.fillRect(spriteWidth / 12, -spriteScreenHeight + spriteScreenHeight / 5, spriteWidth / 5, spriteScreenHeight / 5);
+                    } else {
+                        ctx.fillStyle = "#7b1fa2";
+                        ctx.fillRect(-spriteWidth / 2, -spriteScreenHeight, spriteWidth, spriteScreenHeight);
+                        ctx.fillStyle = "#00ffff";
+                        ctx.fillRect(-spriteWidth / 4, -spriteScreenHeight + spriteScreenHeight / 5, spriteWidth / 6, spriteScreenHeight / 6);
+                        ctx.fillRect(spriteWidth / 12, -spriteScreenHeight + spriteScreenHeight / 5, spriteWidth / 6, spriteScreenHeight / 6);
+                    }
+
+                    // Полоса здоровья
+                    const barWidth = Math.min(spriteWidth, 80);
+                    const barHeight = 6;
+                    const healthRatio = Math.max(0, enemy.health / (enemy.maxHealth || 1));
+                    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                    ctx.fillRect(-barWidth / 2, -spriteScreenHeight - 12, barWidth, barHeight);
+                    ctx.fillStyle = enemy.type === 'boss' ? '#ff0055' : (enemy.type === 'creeper' ? '#00ff00' : '#7b1fa2');
+                    ctx.fillRect(-barWidth / 2, -spriteScreenHeight - 12, barWidth * healthRatio, barHeight);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = '10px monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(Math.max(0, Math.floor(enemy.health)), 0, -spriteScreenHeight - 16);
+                }
+            }
+
+            ctx.restore();
+        });
+
+    // РЕНДЕР ОРУЖИЯ И АНИМАЦИЙ ВСПЫШЕК
+    if (health > 0) {
+        let gunX = canvas.width / 2;
+        let gunY = canvas.height;
+
+        // Смещение из прыжка
+        gunY -= playerZ * 40;
+
+        if (isMoving && !isShooting) {
+            gunX += Math.sin(walkCycle) * 12;
+            gunY += Math.abs(Math.cos(walkCycle)) * 8 - 4;
+        }
+
+        if (isShooting) {
+            // разная отдача для оружий
+            if (currentWeapon === 'shotgun') gunY += (shootTimer < 1.5 ? 30 : -15);
+            else if (currentWeapon === 'rifle') gunY += Math.sin(shootTimer * 4) * 6;
+            else gunY += Math.sin(shootTimer * 3) * 8;
+
+            // Вспышка (Muzzle Flash)
+            if (shootTimer < 2) {
+                if (currentWeapon === 'shotgun') {
+                    ctx.fillStyle = "rgba(255, 180, 0, 0.9)";
+                    ctx.beginPath(); ctx.arc(canvas.width / 2, canvas.height / 2 + 50, 50, 0, Math.PI * 2); ctx.fill();
+                } else if (currentWeapon === 'rifle') {
+                    ctx.fillStyle = "rgba(255, 220, 120, 0.9)";
+                    ctx.fillRect(canvas.width / 2 - 30, canvas.height / 2 + 20, 60, 40);
+                } else {
+                    ctx.fillStyle = "rgba(255,100,20,0.9)";
+                    ctx.beginPath(); ctx.arc(canvas.width / 2, canvas.height / 2 + 30, 30, 0, Math.PI * 2); ctx.fill();
+                }
+            }
+        }
+
+        if (isReloading) {
+            gunY += 80; // Спрятать оружие вниз во время перезарядки
+        }
+
+        // Отрисовка моделей оружия
+        if (currentWeapon === 'shotgun') {
+            // Дробовик (двойные стволы)
+            ctx.fillStyle = "#3a3a3a"; ctx.fillRect(gunX - 30, gunY - 160, 25, 170); ctx.fillRect(gunX + 5, gunY - 160, 25, 170);
+            ctx.fillStyle = "#000"; ctx.fillRect(gunX - 25, gunY - 160, 15, 12); ctx.fillRect(gunX + 10, gunY - 160, 15, 12);
+            ctx.fillStyle = "#5c4033"; ctx.fillRect(gunX - 35, gunY - 70, 70, 80);
+        } else if (currentWeapon === 'rifle') {
+            // Assault Rifle - золотистый корпус с чёрным стволом сверху
+            // Приклад (дерево)
+            ctx.fillStyle = "#8B7355"; ctx.fillRect(gunX - 150, gunY - 75, 60, 28);
+            // Основной корпус (золотистый)
+            ctx.fillStyle = "#D4AF37"; ctx.fillRect(gunX - 90, gunY - 110, 150, 28);
+            // Магазин (чёрный)
+            ctx.fillStyle = "#1a1a1a"; ctx.fillRect(gunX - 20, gunY - 88, 20, 45);
+            // Верхний ствол (чёрный, толстый)
+            ctx.fillStyle = "#0a0a0a"; ctx.fillRect(gunX + 40, gunY - 150, 60, 16);
+            // Рукоять управления огнём (под стволом)
+            ctx.fillStyle = "#1a1a1a"; ctx.fillRect(gunX - 50, gunY - 65, 15, 35);
+            // Передний хват (золотистый)
+            ctx.fillStyle = "#C0A030"; ctx.fillRect(gunX + 20, gunY - 85, 12, 30);
+            // Мушка и прицел (светлые)
+            ctx.fillStyle = "#e8e8e8"; ctx.fillRect(gunX + 50, gunY - 160, 4, 8); ctx.fillRect(gunX + 100, gunY - 162, 4, 10);
+        } else {
+            // RPG - зелёная боеголовка, чёрный механизм, рыжие реактивные трубки
+            // Плечевой упор (чёрный, слева)
+            ctx.fillStyle = "#1a1a1a"; ctx.fillRect(gunX - 100, gunY - 90, 70, 16);
+            // Основная трубка (чёрная)
+            ctx.fillStyle = "#1f1f1f"; ctx.fillRect(gunX - 40, gunY - 140, 160, 28);
+            // Боеголовка (ярко-зелёная)
+            ctx.fillStyle = "#2ecc71"; 
+            ctx.beginPath(); 
+            ctx.moveTo(gunX + 120, gunY - 126);
+            ctx.lineTo(gunX + 150, gunY - 126);
+            ctx.lineTo(gunX + 145, gunY - 110);
+            ctx.lineTo(gunX + 125, gunY - 110);
+            ctx.closePath();
+            ctx.fill();
+            // Наконечник боеголовки (конус)
+            ctx.fillStyle = "#27ae60"; ctx.beginPath(); ctx.moveTo(gunX + 150, gunY - 126); ctx.lineTo(gunX + 165, gunY - 118); ctx.lineTo(gunX + 150, gunY - 110); ctx.closePath(); ctx.fill();
+            // Реактивные трубки (рыжие, сзади)
+            ctx.fillStyle = "#d35400"; ctx.fillRect(gunX - 90, gunY - 55, 20, 28); ctx.fillRect(gunX - 50, gunY - 55, 20, 28);
+            // Стабилизаторы (чёрные перья)
+            ctx.fillStyle = "#0a0a0a"; ctx.fillRect(gunX - 30, gunY - 50, 15, 40); ctx.fillRect(gunX - 10, gunY - 50, 15, 40);
+            // Прицельная линия (красная)
+            ctx.strokeStyle = "#e74c3c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(gunX + 30, gunY - 160); ctx.lineTo(gunX + 100, gunY - 160); ctx.stroke();
+        }
+    } else {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.9)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ff3333"; ctx.font = "bold 45px monospace"; ctx.textAlign = "center"; ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2);
+    }
+    
+    // Отрисовка прицела по центру экрана
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+    const crosshairSize = 20;
+    const crosshairColor = "#00ff00";
+    
+    // Вертикальная линия прицела
+    ctx.strokeStyle = crosshairColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY - crosshairSize);
+    ctx.lineTo(centerX, centerY - 10);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY + crosshairSize);
+    ctx.lineTo(centerX, centerY + 10);
+    ctx.stroke();
+    
+    // Горизонтальная линия прицела
+    ctx.beginPath();
+    ctx.moveTo(centerX - crosshairSize, centerY);
+    ctx.lineTo(centerX - 10, centerY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(centerX + crosshairSize, centerY);
+    ctx.lineTo(centerX + 10, centerY);
+    ctx.stroke();
+    
+    // Центральная точка прицела
+    ctx.fillStyle = crosshairColor;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, 3, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Отрисовка индикаторов урона вокруг прицела
+    damageIndicators.forEach(indicator => {
+        const relativeAngle = indicator.angle - playerAngle;
+        // Нормализуем угол в диапазон [-PI, PI]
+        let normalizedAngle = relativeAngle;
+        while (normalizedAngle < -Math.PI) normalizedAngle += Math.PI * 2;
+        while (normalizedAngle > Math.PI) normalizedAngle -= Math.PI * 2;
+        
+        // Если враг достаточно близко к центру прицела, показываем индикатор
+        const screenX = centerX + Math.cos(normalizedAngle) * 50;
+        const screenY = centerY + Math.sin(normalizedAngle) * 50;
+        
+        // Фактор прозрачности (исчезает со временем)
+        const alpha = 1 - (indicator.time / indicator.maxTime);
+        
+        // Рисуем красную полоску в направлении источника урона
+        ctx.strokeStyle = `rgba(255, 0, 0, ${alpha})`;
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(screenX - Math.cos(normalizedAngle) * 15, screenY - Math.sin(normalizedAngle) * 15);
+        ctx.lineTo(screenX + Math.cos(normalizedAngle) * 10, screenY + Math.sin(normalizedAngle) * 10);
+        ctx.stroke();
+    });
+    
+    // Отрисовка мини-карты
+    renderMinimap();
+}
+
+let lastTime = performance.now();
+function gameLoop(currentTime) {
+    let dt = (currentTime - lastTime) / 1000;
+    lastTime = currentTime;
+    update(dt);
+    render();
+    requestAnimationFrame(gameLoop);
+}
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
